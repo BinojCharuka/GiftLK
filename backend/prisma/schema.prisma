@@ -1,0 +1,343 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  CUSTOMER
+  SELLER
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  PENDING
+  SUSPENDED
+}
+
+enum SellerApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id                   String              @id @default(cuid())
+  supabaseId           String?             @unique
+  username             String?             @unique
+  name                 String
+  initials             String
+  phone                String?             @unique
+  email                String?             @unique
+  role                 UserRole            @default(CUSTOMER)
+  status               AccountStatus       @default(ACTIVE)
+  avatarBg             String              @default("#F9CAD4")
+  language             String              @default("English")
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @default(now()) @updatedAt
+  shops                Shop[]
+  orders               Order[]
+  addresses            SavedAddress[]
+  customBoxes          CustomBox[]
+  wishlist             WishlistItem[]
+  follows              ShopFollow[]
+  cartItems            CartItem[]
+  conversations        Conversation[]
+  sellerApplications   SellerApplication[] @relation("ApplicantUser")
+  reviewedApplications SellerApplication[] @relation("ReviewerAdmin")
+  auditLogs            AdminAuditLog[]     @relation("AuditActor")
+}
+
+model Shop {
+  id              String              @id @default(cuid())
+  slug            String              @unique
+  ownerId         String?
+  owner           User?               @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  name            String
+  initials        String
+  pastelBg        String
+  district        String
+  address         String?
+  businessContact String?
+  businessRegNo   String?
+  logoUrl         String?
+  rating          Float               @default(4.8)
+  reviewCount     Int                 @default(0)
+  itemCount       Int                 @default(0)
+  verified        Boolean             @default(true)
+  status          AccountStatus       @default(ACTIVE)
+  followersCount  Int                 @default(0)
+  tagline         String
+  deliveryFee     Int                 @default(350)
+  codAvailable    Boolean             @default(true)
+  createdAt       DateTime            @default(now())
+  products        Product[]
+  builderItems    BuilderItem[]
+  orders          Order[]
+  conversations   Conversation[]
+  stories         ShopStory[]
+  followers       ShopFollow[]
+  applications    SellerApplication[]
+
+  @@index([ownerId])
+  @@index([status])
+}
+
+model Product {
+  id              String         @id @default(cuid())
+  slug            String         @unique
+  title           String
+  type            String         @default("box") // "box" | "item"
+  price           Int
+  stockQuantity   Int            @default(15)
+  isAvailable     Boolean        @default(true)
+  builderCategory String?
+  shopId          String
+  shop            Shop           @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  shopName        String
+  district        String
+  rating          Float          @default(4.8)
+  reviewCount     Int            @default(0)
+  summary         String
+  description     String
+  categories      String[]
+  image           String
+  gallery         String[]
+  pastelBg        String
+  variantsJson    Json?
+  deliveryFee     Int            @default(350)
+  codAvailable    Boolean        @default(true)
+  isNewArrival    Boolean        @default(false)
+  createdAt       DateTime       @default(now())
+  reviews         Review[]
+  wishlistedBy    WishlistItem[]
+  builderItem     BuilderItem?
+
+  @@index([shopId, type])
+  @@index([shopId, isAvailable])
+  @@index([isAvailable, createdAt])
+  @@index([isAvailable, price])
+  @@index([isAvailable, rating])
+}
+
+model Review {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  author    String
+  rating    Int
+  comment   String
+  createdAt String   @default("Just now")
+}
+
+model BuilderBoxSize {
+  id         String @id
+  name       String
+  shortLabel String
+  maxItems   Int
+  price      Int
+  dimensions String
+}
+
+model BuilderItem {
+  id        String   @id @default(cuid())
+  shopId    String
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  productId String?  @unique
+  product   Product? @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name      String
+  price     Int
+  category  String
+  image     String
+  pastelBg  String
+
+  @@index([shopId])
+}
+
+model CustomBox {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shopId      String
+  shopName    String
+  sizeId      String
+  itemIds     String[]
+  ribbonColor String
+  cardMessage String
+  createdAt   String   @default("Just now")
+}
+
+model Order {
+  id              String   @id @default(cuid())
+  orderNumber     String   @unique
+  title           String
+  subtitle        String
+  shopId          String
+  shop            Shop     @relation(fields: [shopId], references: [id])
+  shopName        String
+  userId          String?
+  user            User?    @relation(fields: [userId], references: [id])
+  customerName    String
+  district        String
+  deliveryAddress String
+  paymentMethod   String
+  status          String   @default("Pending")
+  subtotal        Int
+  deliveryFee     Int
+  total           Int
+  image           String
+  pastelBg        String
+  createdAt       DateTime @default(now())
+}
+
+model Conversation {
+  id             String    @id @default(cuid())
+  shopId         String
+  shop           Shop      @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  userId         String?
+  user           User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  shopName       String
+  shopInitials   String
+  shopPastelBg   String
+  subject        String
+  lastMessage    String
+  lastTime       String
+  unreadCount    Int       @default(0)
+  isOrderRelated Boolean   @default(false)
+  updatedAt      DateTime  @updatedAt
+  messages       Message[]
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         String       // "buyer" | "seller"
+  text           String
+  timestamp      String
+  createdAt      DateTime     @default(now())
+}
+
+model ShopStory {
+  id       String       @id @default(cuid())
+  shopId   String       @unique
+  shop     Shop         @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  shopName String
+  initials String
+  pastelBg String
+  viewed   Boolean      @default(false)
+  slides   StorySlide[]
+}
+
+model StorySlide {
+  id        String    @id @default(cuid())
+  storyId   String
+  story     ShopStory @relation(fields: [storyId], references: [id], onDelete: Cascade)
+  image     String
+  caption   String
+  ctaLabel  String
+  ctaHref   String
+  postedAt  String    @default("Just now")
+  createdAt DateTime  @default(now())
+}
+
+model SavedAddress {
+  id        String  @id @default(cuid())
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label     String
+  recipient String
+  phone     String
+  street    String
+  city      String
+  district  String
+  isDefault Boolean @default(false)
+}
+
+model SellerApplication {
+  id              String                  @id @default(cuid())
+  userId          String?
+  user            User?                   @relation("ApplicantUser", fields: [userId], references: [id], onDelete: SetNull)
+  shopId          String?
+  shop            Shop?                   @relation(fields: [shopId], references: [id], onDelete: SetNull)
+  shopName        String
+  shopDescription String                  @default("")
+  ownerName       String
+  district        String
+  shopAddress     String                  @default("")
+  businessContact String                  @default("")
+  businessRegNo   String?
+  shopLogo        String?
+  additionalInfo  String?
+  phone           String
+  category        String
+  submittedAt     String                  @default("Just now")
+  status          SellerApplicationStatus @default(PENDING)
+  rejectionReason String?
+  reviewedById    String?
+  reviewedBy      User?                   @relation("ReviewerAdmin", fields: [reviewedById], references: [id], onDelete: SetNull)
+  reviewedAt      DateTime?
+  createdAt       DateTime                @default(now())
+  updatedAt       DateTime                @default(now()) @updatedAt
+
+  @@index([userId, status])
+  @@index([status, createdAt])
+}
+
+model CartItem {
+  id            String   @id @default(cuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind          String   @default("product") // "product" | "custom-box"
+  productId     String?
+  title         String
+  subtitle      String
+  shopId        String
+  shopName      String
+  price         Int
+  quantity      Int      @default(1)
+  image         String
+  pastelBg      String
+  variantLabel  String?
+  cardMessage   String?
+  customBoxJson Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
+}
+
+model AdminAuditLog {
+  id          String   @id @default(cuid())
+  actorId     String
+  actor       User     @relation("AuditActor", fields: [actorId], references: [id], onDelete: Cascade)
+  action      String
+  targetType  String
+  targetId    String
+  detailsJson Json?
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorId])
+}
+
+model WishlistItem {
+  userId    String
+  productId String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([userId, productId])
+}
+
+model ShopFollow {
+  userId String
+  shopId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  shop   Shop   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@id([userId, shopId])
+}
